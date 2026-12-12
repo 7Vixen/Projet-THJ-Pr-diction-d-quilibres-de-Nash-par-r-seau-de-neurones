@@ -1,0 +1,65 @@
+# ---------------------------------------------------------------------------
+# Baseline « v1 » pour ablation contrôlée :
+#   - lecture par moyenne (ancienne tête), 2 canaux, 4 blocs, d_model 96 ;
+#   - perte sur les gains BRUTS (sans normalisation interne) ;
+#   - pas d'augmentation, pas d'EMA, pas de zero-init résiduel.
+# Mêmes données que la v2 (cache), même budget d'epochs, pour comparer à
+# architecture/entraînement comparables.
+#
+#   python scripts/train.py --config configs/v1_baseline.yaml
+# ---------------------------------------------------------------------------
+seed: 2026
+device: auto
+
+data:
+  cache_dir: data/cache
+  gamut_dir: data/gamut
+  generation: {}          # le cache doit déjà exister (mêmes données que default)
+
+model:
+  name: axial
+  d_model: 96
+  n_heads: 4
+  n_blocks: 4
+  mlp_ratio: 2.0
+  dropout: 0.0
+  input_channels: 2
+  readout: mean
+  zero_init_residual: false
+  output_mode: separate
+  normalize_inputs: true
+
+loss:
+  w_regret: 1.0
+  w_gain: 0.1
+  w_entropy: 0.0
+  normalize_games: false
+
+train:
+  run_name: axial_v1
+  epochs: 50
+  batch:
+    attention_budget: 220000
+    max_batch_size: 128
+  optimizer:
+    lr: 3.0e-4
+    weight_decay: 0.01
+    betas: [0.9, 0.999]
+  scheduler:
+    warmup_frac: 0.05
+    min_lr_frac: 0.05
+  grad_clip: 1.0
+  grad_accum_steps: 1
+  amp: true
+  precision: bf16
+  num_workers: 4
+  log_every: 50
+  save_every_epochs: 10
+  early_stopping_patience: 0
+  tensorboard: false
+  checkpoints_dir: checkpoints
+  augment:
+    player_swap: 0.0
+  ema:
+    enabled: false
+    decay: 0.998

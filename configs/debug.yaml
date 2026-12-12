@@ -1,0 +1,91 @@
+# Configuration minimale pour vérifier tout le pipeline en quelques minutes.
+# Usage :
+#   python scripts/generate_data.py --config configs/debug.yaml --workers 1
+#   python scripts/train.py --config configs/debug.yaml
+#   python scripts/evaluate.py --config configs/debug.yaml --checkpoint checkpoints/debug/best.pt
+
+seed: 0
+device: auto
+
+data:
+  cache_dir: data/cache_debug
+  gamut_dir: data/gamut
+  generation:
+    base_seed: 0
+    max_labels: 6
+    label_tol: 1.0e-6
+    train:
+      - family: random_uniform
+        sizes: {square: [2, 4], extra: [[3, 5], [5, 3]]}
+        n_games: 6
+      - family: matching_pennies
+        sizes: {square: [3, 4]}
+        n_games: 5
+        kwargs: {ratio: 10.0}
+      - family: classic
+        sizes: [[2, 2], [3, 3]]
+        n_games: 3
+    val:
+      - family: random_uniform
+        sizes: {square: [2, 4]}
+        n_games: 4
+      - family: matching_pennies
+        sizes: {square: [3, 4]}
+        n_games: 3
+        kwargs: {ratio: 10.0}
+    test_seen:
+      - family: random_uniform
+        sizes: {square: [2, 4], extra: [[3, 5]]}
+        n_games: 4
+    test_unseen:
+      - family: random_uniform
+        sizes: {square: [5, 6], extra: [[3, 6], [6, 3]]}
+        n_games: 4
+
+model:
+  name: axial
+  d_model: 32
+  n_heads: 2
+  n_blocks: 2
+  mlp_ratio: 2.0
+  dropout: 0.0
+  input_channels: 3
+  readout: hybrid
+  zero_init_residual: true
+  output_mode: separate
+  normalize_inputs: true
+
+loss:
+  w_regret: 1.0
+  w_gain: 0.05
+  w_entropy: 0.0
+  normalize_games: true
+
+train:
+  run_name: debug
+  epochs: 2
+  batch:
+    attention_budget: 20000
+    max_batch_size: 32
+  optimizer:
+    lr: 3.0e-4
+    weight_decay: 0.01
+    betas: [0.9, 0.999]
+  scheduler:
+    warmup_frac: 0.1
+    min_lr_frac: 0.1
+  grad_clip: 1.0
+  grad_accum_steps: 1
+  amp: true
+  precision: bf16
+  num_workers: 0
+  log_every: 5
+  save_every_epochs: 1
+  early_stopping_patience: 0
+  tensorboard: false
+  checkpoints_dir: checkpoints
+  augment:
+    player_swap: 0.5
+  ema:
+    enabled: true
+    decay: 0.99

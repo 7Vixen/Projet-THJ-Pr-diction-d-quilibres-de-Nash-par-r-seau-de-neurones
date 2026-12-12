@@ -1,0 +1,20 @@
+# --- Coeur du projet ---
+# PyTorch : installer la roue CUDA adaptée à la machine (RTX 4070 Laptop, ~8 Go) :
+#   pip install torch --index-url https://download.pytorch.org/whl/cu124
+# (la version CPU fonctionne aussi, plus lentement)
+torch>=2.3
+numpy>=1.26
+PyYAML>=6.0
+tqdm>=4.66
+
+# --- Evaluation / rapport ---
+pandas>=2.1
+matplotlib>=3.8
+# Référence indépendante UNIQUEMENT pour comparer (jamais pour étiqueter les données)
+nashpy>=0.0.40
+
+# --- Tests ---
+pytest>=8.0
+
+# --- Optionnel : GAMUT via pygambit (nécessite aussi gamut.jar fourni par le cours) ---
+# pygambit>=16.2.0

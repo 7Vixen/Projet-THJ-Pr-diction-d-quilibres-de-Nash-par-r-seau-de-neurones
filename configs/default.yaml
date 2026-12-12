@@ -1,0 +1,179 @@
+# ========================================================================= #
+# Configuration par défaut — entraînement local (RTX 4070 Laptop, ~8 Go VRAM)
+# Architecture v2 : lecture hybride (moyenne + max + attention pooling),
+# perte normalisée, augmentation par échange des joueurs, EMA.
+# ========================================================================= #
+seed: 2026
+device: auto            # cuda si disponible, sinon cpu (journalisé au démarrage)
+
+data:
+  cache_dir: data/cache
+  gamut_dir: data/gamut
+  generation:
+    base_seed: 2026
+    max_labels: 8       # nb d'étiquettes LH essayées pour classer pure/mixte
+    label_tol: 1.0e-7   # tolérance de regret pour accepter une étiquette
+
+    # -- Entraînement : tailles 2..18 + rectangulaires ----------------------
+    train:
+      - family: random_uniform
+        sizes: {square: [2, 18], extra: [[3, 9], [9, 3], [5, 18], [18, 5], [8, 14], [14, 8]]}
+        n_games: 60
+      - family: random_normal
+        sizes: {square: [2, 18], extra: [[3, 9], [9, 3], [5, 18], [18, 5], [8, 14], [14, 8]]}
+        n_games: 60
+      - family: random_integers
+        sizes: {square: [2, 18], extra: [[3, 9], [9, 3]]}
+        n_games: 45
+      - family: random_sparse
+        sizes: {square: [2, 18], extra: [[3, 9], [9, 3]]}
+        n_games: 30
+      - family: zero_sum_uniform
+        sizes: {square: [2, 18], extra: [[3, 9], [9, 3]]}
+        n_games: 55
+      # Trois niveaux de difficulté : l'équilibre mixte a des probabilités de plus
+      # en plus petites (ratio = écart des poids). Cible principale de la v3.
+      - family: matching_pennies
+        sizes: {square: [3, 16]}
+        n_games: 45
+        kwargs: {ratio: 10.0}
+      - family: matching_pennies
+        sizes: {square: [3, 16]}
+        n_games: 45
+        kwargs: {ratio: 20.0}
+      - family: matching_pennies
+        sizes: {square: [3, 16]}
+        n_games: 45
+        kwargs: {ratio: 50.0}
+      # Jeux classiques : uniquement en train/val (corpus minuscule, éviter la fuite).
+      - family: classic
+        sizes: [[2, 2], [3, 3]]
+        n_games: 6
+
+    # -- Validation : mêmes tailles, jeux différents -------------------------
+    val:
+      - family: random_uniform
+        sizes: {square: [2, 18], extra: [[3, 9], [9, 3], [5, 18], [18, 5], [8, 14], [14, 8]]}
+        n_games: 8
+      - family: random_normal
+        sizes: {square: [2, 18], extra: [[3, 9], [9, 3]]}
+        n_games: 8
+      - family: zero_sum_uniform
+        sizes: {square: [2, 18], extra: [[3, 9], [9, 3]]}
+        n_games: 8
+      - family: matching_pennies
+        sizes: {square: [3, 16]}
+        n_games: 6
+        kwargs: {ratio: 20.0}
+      - family: matching_pennies
+        sizes: {square: [3, 16]}
+        n_games: 6
+        kwargs: {ratio: 50.0}
+      - family: classic
+        sizes: [[2, 2]]
+        n_games: 3
+
+    # -- Test « tailles vues » (mêmes tailles, jeux jamais vus) --------------
+    test_seen:
+      - family: random_uniform
+        sizes: {square: [2, 18], extra: [[3, 9], [9, 3], [5, 18], [18, 5], [8, 14], [14, 8]]}
+        n_games: 15
+      - family: random_normal
+        sizes: {square: [2, 18], extra: [[3, 9], [9, 3]]}
+        n_games: 12
+      - family: zero_sum_uniform
+        sizes: {square: [2, 18], extra: [[3, 9], [9, 3]]}
+        n_games: 12
+      - family: matching_pennies
+        sizes: {square: [3, 16]}
+        n_games: 10
+        kwargs: {ratio: 20.0}
+      - family: matching_pennies
+        sizes: {square: [3, 16]}
+        n_games: 10
+        kwargs: {ratio: 50.0}
+
+    # -- Test « tailles jamais vues » (19..24 et rectangulaires) -------------
+    test_unseen:
+      - family: random_uniform
+        sizes: {square: [19, 24], extra: [[3, 22], [22, 3], [7, 24], [24, 7], [5, 20], [20, 5]]}
+        n_games: 12
+      - family: random_normal
+        sizes: {square: [19, 24], extra: [[3, 22], [22, 3]]}
+        n_games: 10
+      - family: zero_sum_uniform
+        sizes: {square: [19, 24], extra: [[3, 22], [22, 3]]}
+        n_games: 10
+      - family: matching_pennies
+        sizes: {square: [19, 24]}
+        n_games: 8
+        kwargs: {ratio: 20.0}
+      - family: matching_pennies
+        sizes: {square: [19, 24]}
+        n_games: 8
+        kwargs: {ratio: 50.0}
+
+# ------------------------------------------------------------------------- #
+# Modèle v2 : transformer axial + lecture hybride
+# ------------------------------------------------------------------------- #
+model:
+  name: axial
+  d_model: 160
+  n_heads: 4
+  n_blocks: 8
+  mlp_ratio: 2.5
+  dropout: 0.05
+  input_channels: 3         # [a_norm, b_norm, (a_norm-b_norm)/2]
+  readout: hybrid           # moyenne + max + attention pooling + contexte global
+  zero_init_residual: true
+  output_mode: separate     # 'separate' (une tête/joueur) ou 'shared'
+  normalize_inputs: true    # normalisation affine interne (aA+b)
+
+# ------------------------------------------------------------------------- #
+# Perte : regret (principal) + MSE des gains normalisés (+ entropie option.)
+# ------------------------------------------------------------------------- #
+loss:
+  w_regret: 1.0
+  w_gain: 0.05
+  w_entropy: 0.0            # >0 = bonus d'entropie, à justifier si activé
+  normalize_games: true     # regret/gains calculés sur matrices normalisées
+
+# ------------------------------------------------------------------------- #
+# Entraînement
+# ------------------------------------------------------------------------- #
+train:
+  run_name: axial_v3
+  epochs: 80
+  batch:
+    # budget ≈ batch * m * n * (m + n) : adapte la taille du batch au jeu
+    attention_budget: 220000
+    max_batch_size: 128
+  optimizer:
+    lr: 3.5e-4
+    weight_decay: 0.01
+    betas: [0.9, 0.999]
+  scheduler:
+    warmup_frac: 0.05
+    min_lr_frac: 0.05
+  grad_clip: 1.0
+  grad_accum_steps: 1
+  amp: true
+  precision: bf16           # bf16 supporté par la RTX 4070
+  num_workers: 4            # sous Windows, tester 0/2/4
+  log_every: 30
+  save_every_epochs: 10
+  early_stopping_patience: 0   # 0 = désactivé
+  tensorboard: false
+  checkpoints_dir: checkpoints
+  # Pondération de la perte par famille : cible les jeux difficiles identifiés
+  # lors de l'analyse de la v2 (matching pennies à 0 % de succès@0.01).
+  loss_weights:
+    matching_pennies: 2.5
+    random_normal: 1.3
+  # Symétrie exacte du problème : on entraîne sur les deux orientations.
+  augment:
+    player_swap: 0.5
+  # Moyenne exponentielle des poids, sélection du meilleur checkpoint sur l'EMA.
+  ema:
+    enabled: true
+    decay: 0.998

@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.env
+
+# Données et artefacts (gros fichiers, ne pas commiter)
+data/cache*/
+data/gamut/
+checkpoints/
+reports/*.csv
+reports/*.png
+reports/*.tex
+!reports/.gitkeep
+!data/.gitkeep
+!data/cache/.gitkeep
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
